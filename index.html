@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sorpresa</title>
+<style>
+  body { margin:0; overflow:hidden; font-family: Arial, sans-serif; background:#fff; }
+  canvas { display:block; background: linear-gradient(#fff7fb, #f3f3f3); }
+
+  #messageBox {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(0.9);
+    background: white; padding: 24px 18px; border-radius: 22px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+    text-align: center; display: none; animation: pop 0.6s ease forwards;
+    width: min(90vw, 420px);
+    max-height: 82vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #messageBox h2 { margin: 0 0 10px; color:#ff5c8a; font-size: clamp(1.3rem, 5vw, 1.7rem); }
+  #messageBox p { color:#555; line-height:1.55; margin:6px 0; font-size: clamp(0.95rem, 3.8vw, 1.05rem); }
+  #messageBox p { color:#555; line-height:1.7; margin:6px 0; }
+
+  .hint {
+    position:absolute; bottom:18px; width:100%; text-align:center;
+    color:#777; font-size:14px;
+  }
+
+  .restart {
+    margin-top: 14px;
+    padding: 12px 16px;
+    min-height: 44px;
+    width: 100%;
+    border-radius: 999px;
+    border: none;
+    background: #ff5c8a;
+    color: white;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 1rem;
+    touch-action: manipulation;
+  }
+
+  @keyframes pop { to { transform: translate(-50%, -50%) scale(1); } }
+
+  @media (max-width: 480px) {
+    #messageBox {
+      padding: 20px 14px;
+      width: 92vw;
+      border-radius: 18px;
+      max-height: 84vh;
+    }
+
+    .hint {
+      font-size: 12px;
+      bottom: 12px;
+      padding: 0 10px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div class="hint">Haz clic, toca la pantalla o presiona cualquier tecla para saltar</div>
+
+<div id="messageBox">
+  <h2>🎉 Nivel superado</h2>
+  <p>Sabía que podías 😌</p>
+  <p><strong>Ahora sí… info importante 👀</strong></p>
+  <p><strong>El miércoles paso por ti a la 1:00 pm</strong> 🌷</p>
+  <p>Así que prepárate…</p>
+  <p><strong>porque ese día te toca divertirte conmigo 😏</strong></p>
+  <p><strong>Ponte zapatos cómodos y nada resbaladizos 👟✨</strong></p>
+  <p><em>Lo demás… es sorpresa 👀</em></p>
+  <button class="restart" onclick="location.reload()">Jugar otra vez 🎮</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const messageBox = document.getElementById('messageBox');
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+let player;
+let gravity;
+let obstacles;
+let frame;
+let score;
+let speed;
+let gameOver;
+let spawnRate;
+let level;
+let lastLevelUpScore;
+
+function resetGame() {
+  player = { x: 60, y: canvas.height - 80, w: 40, h: 40, vy: 0, jumping: false };
+  gravity = 0.7;
+  obstacles = [];
+  frame = 0;
+  score = 0;
+  speed = 7;
+  spawnRate = 90;
+  level = 1;
+  lastLevelUpScore = 0;
+  gameOver = false;
+  messageBox.style.display = 'none';
+  update();
+}
+
+function drawPlayer() {
+  ctx.fillStyle = '#ff5c8a';
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+}
+
+function drawObstacles() {
+  ctx.fillStyle = '#333';
+  obstacles.forEach(o => ctx.fillRect(o.x, o.y, o.w, o.h));
+}
+
+function drawGround() {
+  ctx.fillStyle = '#ddd';
+  ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+}
+
+function drawClouds() {
+  ctx.fillStyle = '#eee';
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.arc(((frame * 0.5) + i * 220) % (canvas.width + 120), 70 + i * 18, 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawHud() {
+  ctx.fillStyle = '#333';
+  ctx.font = '20px Arial';
+  ctx.fillText('Puntos: ' + score, 20, 30);
+  ctx.fillText('Nivel: ' + level, 20, 58);
+}
+
+function maybeIncreaseDifficulty() {
+  if (score - lastLevelUpScore >= 120) {
+    level++;
+    lastLevelUpScore = score;
+    speed += 0.9;
+    spawnRate = Math.max(55, spawnRate - 6);
+  }
+}
+
+function createObstacle() {
+  const size = Math.random() < 0.25 ? 42 : 30;
+  obstacles.push({ x: canvas.width, y: canvas.height - 40 - size, w: size, h: size });
+}
+
+function update() {
+  if (gameOver) return;
+
+  frame++;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  player.y += player.vy;
+  player.vy += gravity;
+
+  if (player.y > canvas.height - 80) {
+    player.y = canvas.height - 80;
+    player.vy = 0;
+    player.jumping = false;
+  }
+
+  if (frame % spawnRate === 0) {
+    createObstacle();
+  }
+
+  obstacles.forEach(o => {
+    o.x -= speed;
+
+    if (
+      player.x < o.x + o.w &&
+      player.x + player.w > o.x &&
+      player.y < o.y + o.h &&
+      player.y + player.h > o.y
+    ) {
+      endGame(false);
+    }
+  });
+
+  obstacles = obstacles.filter(o => o.x > -60);
+
+  score++;
+  maybeIncreaseDifficulty();
+
+  drawClouds();
+  drawGround();
+  drawPlayer();
+  drawObstacles();
+  drawHud();
+
+  if (score >= 1500) {
+    endGame(true);
+    return;
+  }
+
+  requestAnimationFrame(update);
+}
+
+function jump(e) {
+  if (e && e.type === 'touchstart') e.preventDefault();
+  if (!player.jumping && !gameOver) {
+    player.vy = -13;
+    player.jumping = true;
+  }
+}
+
+function endGame(win = false) {
+  gameOver = true;
+
+  setTimeout(() => {
+    if (win) {
+      messageBox.innerHTML = `
+        <h2>🎉 Nivel superado</h2>
+        <p>Sabía que podías 😌</p>
+        <p><strong>Ahora sí… info importante 👀</strong></p>
+        <p><strong>El miércoles 15 de Abril paso por ti a la 1:00 pm</strong> 🌷</p>
+        <p>Así que prepárate…</p>
+        <p><strong>porque ese día te toca divertirte conmigo 😏</strong></p>
+        <p><strong>Pista: Ponte zapatos cómodos y nada resbaladizos 👟✨</strong></p>
+        <p><em>Lo demás… es sorpresa 👀</em></p>
+        <button class="restart" id="restartBtnWin">Jugar otra vez 🎮</button>
+      `;
+    } else {
+      messageBox.innerHTML = `
+        <h2>😅 Casi…</h2>
+        <p>Eso estuvo cerca 👀</p>
+        <p><strong>Pero tienes que volver a intentarlo…</strong></p>
+        <p>Esta vez sí quiero que desbloquees tu sorpresa 😌</p>
+        <button class="restart" id="restartBtnLose">Intentar otra vez 🔁</button>
+      `;
+    }
+
+    messageBox.style.display = 'block';
+
+    const restartBtn = document.getElementById('restartBtnWin') || document.getElementById('restartBtnLose');
+    if (restartBtn) {
+      const restartHandler = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        resetGame();
+      };
+      restartBtn.addEventListener('click', restartHandler);
+      restartBtn.addEventListener('touchend', restartHandler, { passive: false });
+    }
+  }, 500);
+}
+
+window.addEventListener('keydown', jump);
+window.addEventListener('click', (e) => {
+  if (e.target.closest('.restart')) return;
+  jump(e);
+});
+window.addEventListener('touchstart', (e) => {
+  if (e.target.closest('.restart') || messageBox.contains(e.target)) return;
+  jump(e);
+}, { passive: false });
+
+resetGame();
+</script>
+
+</body>
+</html>
